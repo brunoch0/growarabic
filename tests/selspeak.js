@@ -216,7 +216,7 @@ localStorage.setItem("arRate", "1");
 
 
 // ── 형태별 보기 / 변경 내역 / 복수형 퀴즈
-t("복수형 47개 전부 plPat 있음", VOCAB.filter(w=>w.pl).every(w=>w.plPat), String(VOCAB.filter(w=>w.pl&&!w.plPat).map(w=>w.id)));
+t("복수형 전부 plPat 있음", VOCAB.filter(w=>w.pl).every(w=>w.plPat), String(VOCAB.filter(w=>w.pl&&!w.plPat).map(w=>w.id)));
 const pats=new Set(VOCAB.filter(w=>w.pl).map(w=>w.plPat));
 t("모든 plPat 이 화면 순서에 들어있음", [...pats].every(p=>PL_PAT_ORDER.includes(p)), [...pats].filter(p=>!PL_PAT_ORDER.includes(p)).join(","));
 t("모든 plPat 에 설명 있음", [...pats].every(p=>PL_PAT_NOTE[p]), [...pats].filter(p=>!PL_PAT_NOTE[p]).join(","));
@@ -361,7 +361,7 @@ closeWhatsNew(); localStorage.setItem("seenVer",VERSION);
 
 // ── 어근별 보기
 const withRoot=VOCAB.filter(w=>w.root);
-t("어근 261개 단어에 붙음", withRoot.length===261, String(withRoot.length));
+t("어근 281개 단어에 붙음", withRoot.length===281, String(withRoot.length));
 t("어근 있으면 뜻풀이도 있음", withRoot.every(w=>w.rootKo), withRoot.filter(w=>!w.rootKo).map(w=>w.id).join(","));
 t("어근은 자음 사이 공백 형식", withRoot.every(w=>/^[\u0600-\u06FF]( [\u0600-\u06FF]){2,3}$/.test(w.root)),
   withRoot.filter(w=>!/^[\u0600-\u06FF]( [\u0600-\u06FF]){2,3}$/.test(w.root)).map(w=>w.id+":"+w.root).join(","));
@@ -486,10 +486,10 @@ const plBad = Object.entries(BOOK3).filter(([id,pl]) => (VOCAB.find(w=>w.id===id
 t("교재가 준 복수형이 전부 들어감", plBad.length===0,
   plBad.map(([id,pl])=>id+":"+((VOCAB.find(w=>w.id===id)||{}).pl||"없음")).join(" "));
 ["qaliil","samia","madaha"].forEach(id=>t("단어장 보충 "+id, VOCAB.some(w=>w.id===id)));
-t("복수형 76개", VOCAB.filter(w=>w.pl).length===76, String(VOCAB.filter(w=>w.pl).length));
+t("복수형 80개", VOCAB.filter(w=>w.pl).length===80, String(VOCAB.filter(w=>w.pl).length));
 t("보충 단어도 연습 절에 연결", ["qaliil","samia","madaha"].every(i =>
   LESSONS.find(l=>l.id==="L3").sections.find(x=>x.id==="L3.15").words.includes(i)));
-t("VOCAB 306개", VOCAB.length===306, String(VOCAB.length));
+t("VOCAB 340개", VOCAB.length===340, String(VOCAB.length));
 
 
 // ── 변형된 형태 분석 (화면에서 드래그했을 때)
