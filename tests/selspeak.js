@@ -361,7 +361,7 @@ closeWhatsNew(); localStorage.setItem("seenVer",VERSION);
 
 // ── 어근별 보기
 const withRoot=VOCAB.filter(w=>w.root);
-t("어근 281개 단어에 붙음", withRoot.length===281, String(withRoot.length));
+t("어근 292개 단어에 붙음", withRoot.length===292, String(withRoot.length));
 t("어근 있으면 뜻풀이도 있음", withRoot.every(w=>w.rootKo), withRoot.filter(w=>!w.rootKo).map(w=>w.id).join(","));
 t("어근은 자음 사이 공백 형식", withRoot.every(w=>/^[\u0600-\u06FF]( [\u0600-\u06FF]){2,3}$/.test(w.root)),
   withRoot.filter(w=>!/^[\u0600-\u06FF]( [\u0600-\u06FF]){2,3}$/.test(w.root)).map(w=>w.id+":"+w.root).join(","));
@@ -486,10 +486,10 @@ const plBad = Object.entries(BOOK3).filter(([id,pl]) => (VOCAB.find(w=>w.id===id
 t("교재가 준 복수형이 전부 들어감", plBad.length===0,
   plBad.map(([id,pl])=>id+":"+((VOCAB.find(w=>w.id===id)||{}).pl||"없음")).join(" "));
 ["qaliil","samia","madaha"].forEach(id=>t("단어장 보충 "+id, VOCAB.some(w=>w.id===id)));
-t("복수형 80개", VOCAB.filter(w=>w.pl).length===80, String(VOCAB.filter(w=>w.pl).length));
+t("복수형 86개", VOCAB.filter(w=>w.pl).length===86, String(VOCAB.filter(w=>w.pl).length));
 t("보충 단어도 연습 절에 연결", ["qaliil","samia","madaha"].every(i =>
   LESSONS.find(l=>l.id==="L3").sections.find(x=>x.id==="L3.15").words.includes(i)));
-t("VOCAB 340개", VOCAB.length===340, String(VOCAB.length));
+t("VOCAB 372개", VOCAB.length===372, String(VOCAB.length));
 
 
 // ── 변형된 형태 분석 (화면에서 드래그했을 때)
@@ -607,6 +607,38 @@ localStorage.removeItem("known"); localStorage.removeItem("wordstats"); localSto
 
   wordFilter = { pos: "", starOnly: false, skipKnown: false };
   localStorage.removeItem("known"); localStorage.removeItem("starred"); _known = null;
+}
+
+// ── 제4과 2장 전치사 (2026-11-29)
+{
+  const L4 = LESSONS.find(l => l.id === "L4");
+  t("제4과 절 14개", L4.sections.length === 14, String(L4.sections.length));
+  t("제4과 부제가 유제3까지", /유제3/.test(L4.sub), L4.sub);
+  const s9 = L4.sections.find(x => x.id === "L4.9");
+  t("2.1 전치사 절이 있다", !!s9);
+  t("   접미대명사 표에 عَلَيْهِ", JSON.stringify(s9.table.rows).includes("\u0639\u064e\u0644\u064e\u064a\u0652\u0647\u0650"));
+  t("   표가 9인칭", s9.table.cols.length === 9 && s9.table.rows.length === 3);
+  t("   مِنَ 는 정관사 앞에서만", s9.rule.includes("مِنْ كُلِّيَّةِ الطِّبِّ"), s9.rule.slice(0, 40));
+  t("2.2 لِلّٰهِ 녹는 규칙", EXAMPLES.some(e => e.sec === "L4.10" && e.ar.includes("\u0644\u0650\u0644\u0651\u0670\u0647\u0650")));
+  t("2.3 연결형 부사 14개", L4.sections.find(x => x.id === "L4.11").rows.length === 14);
+  t("2.4 소유는 전치사로", L4.sections.find(x => x.id === "L4.12").title.includes("가지고 있다"));
+  t("유제3 15문장", EXAMPLES.filter(e => e.sec === "L4.14").length === 15,
+    String(EXAMPLES.filter(e => e.sec === "L4.14").length));
+  // 전치사는 뒤에 소유격 — 유제3 문장이 전부 소유격으로 끝나는지까지는 보지 않지만,
+  // 적어도 교재가 مِنَ 로 적은 자리를 مِنْ 으로 바로잡았는지는 고정한다
+  t("유제3 13번은 مِنْ (정관사 아님)", EXAMPLES.some(e => e.sec === "L4.14" && e.ar.includes("مِنْ كُلِّيَّةِ الطِّبِّ")));
+  const n29 = VOCAB.filter(w => w.date === "2026-11-29");
+  t("11/29 신규 32개", n29.length === 32, String(n29.length));
+  t("   신규 전부 음성 있음", n29.every(w => AUDIO.has(w.id)), n29.filter(w => !AUDIO.has(w.id)).map(w => w.id).join(","));
+  t("   전치사에는 어근 없음", n29.filter(w => w.pos === "전치사").every(w => !w.root));
+  t("   지명·전치사 빼고 어근 있음",
+    n29.filter(w => !["전치사", "지명"].includes(w.pos) && w.id !== "qasr" && w.id !== "kibriit").every(w => w.root),
+    n29.filter(w => !["전치사", "지명"].includes(w.pos) && w.id !== "qasr" && w.id !== "kibriit" && !w.root).map(w => w.id).join(","));
+  // 절마다 문장이 실제로 열리는지
+  ["L4.9", "L4.10", "L4.11", "L4.12", "L4.13", "L4.14"].forEach(id => {
+    let e = null; try { views.lesson(id); } catch (x) { e = x; }
+    t("   " + id + " 절이 열린다", !e, e ? e.message : "");
+  });
 }
 
 console.log("PASS:"); ok.forEach(x => console.log("  \u2713 " + x));
