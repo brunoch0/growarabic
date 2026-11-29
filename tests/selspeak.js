@@ -699,6 +699,70 @@ localStorage.removeItem("known"); localStorage.removeItem("wordstats"); localSto
     split.slice(0, 5).map(([a, g]) => `${a}: ${[...g.values()].join(" vs ")}`).join(" | "));
 }
 
+// ── 간격 반복 (2026-11-29)
+{
+  const KEY = "wordstats";
+  const d = (n) => new Date(Date.now() + n * 86400000).toISOString().slice(0, 10);
+
+  t("SRS 간격이 1·3·7·21", JSON.stringify(SRS_DAYS) === "[1,3,7,21]", JSON.stringify(SRS_DAYS));
+  t("   streak 1 → 1일", srsDays(1) === 1);
+  t("   streak 2 → 3일", srsDays(2) === 3);
+  t("   streak 3 → 7일", srsDays(3) === 7);
+  t("   streak 9 → 21일 (상한)", srsDays(9) === 21, String(srsDays(9)));
+  t("   틀려서 streak 0 이어도 1일", srsDays(0) === 1, String(srsDays(0)));
+
+  // 맞힐 때마다 기한이 밀린다
+  localStorage.removeItem(KEY); localStorage.removeItem("known"); _known = null;
+  const id = VOCAB[0].id;
+  bump(id, true);
+  t("1회 정답 → 내일", getStats()[id].due === d(1), getStats()[id].due);
+  bump(id, true);
+  t("2회 정답 → 3일 뒤", getStats()[id].due === d(3), getStats()[id].due);
+  bump(id, true);
+  t("3회 정답 → 7일 뒤 · 아는 단어", getStats()[id].due === d(7) && statusOf(id) === "known", getStats()[id].due + "/" + statusOf(id));
+  t("   기한 전이면 복습 대상 아님", !isDue(id));
+  bump(id, true);
+  t("4회 정답 → 21일 뒤", getStats()[id].due === d(21), getStats()[id].due);
+  bump(id, false);
+  t("틀리면 다시 내일 · 학습중", getStats()[id].due === d(1) && statusOf(id) === "learning", getStats()[id].due + "/" + statusOf(id));
+
+  // 기한이 지났으면 복습 대상
+  const st = getStats(); st[id].due = d(-1);
+  localStorage.setItem(KEY, JSON.stringify(st));
+  t("기한 지나면 복습 대상", isDue(id));
+  t("기한 기록이 없으면 복습 대상", isDue("__never_studied__"));
+
+  // 손으로 "외웠음" 체크한 것도 21일 뒤 돌아온다 (예전엔 영구 제외)
+  localStorage.removeItem(KEY); localStorage.removeItem("known"); _known = null;
+  const id2 = VOCAB[1].id;
+  toggleKnown(id2);
+  t("손 체크 → 아는 단어", statusOf(id2) === "known");
+  t("   21일 뒤 기한이 붙는다", getStats()[id2].due === d(21), String(getStats()[id2].due));
+  t("   기한 전엔 복습 대상 아님", !isDue(id2));
+
+  // 아는 단어 제외 필터를 켜도 기한이 된 건 빠지지 않는다
+  const st2 = getStats(); st2[id2].due = d(-1);
+  localStorage.setItem(KEY, JSON.stringify(st2));
+  wordFilter.skipKnown = true;
+  t("필터 켜도 기한 된 단어는 남는다", applyFilter(VOCAB).some(w => w.id === id2));
+  const id3 = VOCAB[2].id;
+  toggleKnown(id3);
+  t("   기한 안 된 아는 단어는 빠진다", !applyFilter(VOCAB).some(w => w.id === id3));
+  wordFilter.skipKnown = false;
+
+  // 뷰가 열린다
+  localStorage.removeItem(KEY); localStorage.removeItem("known"); _known = null;
+  toggleKnown(VOCAB[3].id);
+  const s3 = getStats(); s3[VOCAB[3].id].due = d(-1);
+  localStorage.setItem(KEY, JSON.stringify(s3));
+  t("복습 기한 1개 집계", dueCount(getStats()) === 1, String(dueCount(getStats())));
+  let err = null;
+  try { views.home(); views.cards("due"); } catch (e) { err = e; }
+  t("홈 · 간격 반복 복습 카드가 열린다", !err, err ? err.message : "");
+  t("   덱이 기한 된 단어 1개", deck.length === 1 && deck[0].id === VOCAB[3].id, String(deck.length));
+  localStorage.removeItem(KEY); localStorage.removeItem("known"); _known = null;
+}
+
 console.log("PASS:"); ok.forEach(x => console.log("  \u2713 " + x));
 if (bad.length) { console.log("\nFAIL:"); bad.forEach(x => console.log("  \u2717 " + x)); process.exit(1); }
 console.log(`\n${ok.length}/${ok.length} \ud1b5\uacfc`);

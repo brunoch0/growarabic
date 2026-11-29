@@ -349,11 +349,32 @@ const clearWrong = (id) => { const s = getSet(todayKey()); s.delete(id); saveSet
 const getStats = () => JSON.parse(localStorage.getItem("wordstats") || "{}");
 let _known = null;
 const knownSet = () => _known || (_known = getSet("known"));
+
+// ── 간격 반복 (spaced repetition)
+// 맞힐 때마다 다음 복습일을 1 → 3 → 7 → 21일 뒤로 밀고, 틀리면 1일로 되돌린다.
+// 손으로 "외웠음" 체크한 것도 21일 뒤에 다시 돌아온다.
+const SRS_DAYS = [1, 3, 7, 21];
+const DAY = 86400000;
+const dateStr = (t) => new Date(t).toISOString().slice(0, 10);
+const srsDays = (streak) => SRS_DAYS[Math.min(Math.max(streak, 1), SRS_DAYS.length) - 1];
+function setDue(id, days) {
+  const stats = getStats();
+  stats[id] = { seen: 0, streak: 0, ...stats[id], due: dateStr(Date.now() + days * DAY) };
+  localStorage.setItem("wordstats", JSON.stringify(stats));
+}
+// 복습 기한이 됐나 (기한 기록이 없으면 항상 대상)
+function isDue(id, stats) {
+  const d = ((stats || getStats())[id] || {}).due;
+  return !d || d <= dateStr(Date.now());
+}
+const dueCount = (stats) => VOCAB.filter(w => statusOf(w.id, stats) === "known" && isDue(w.id, stats)).length;
+
 function bump(id, ok) {
   const stats = getStats();
   const s = stats[id] || { seen: 0, streak: 0 };
   s.seen++;
   s.streak = ok ? s.streak + 1 : 0;
+  s.due = dateStr(Date.now() + srsDays(s.streak) * DAY);
   stats[id] = s;
   localStorage.setItem("wordstats", JSON.stringify(stats));
   // 틀리면 손으로 체크한 "아는 단어"도 풀어서 다시 돌게 한다
@@ -373,7 +394,8 @@ function reRender(view, arg) {
 }
 function toggleKnown(id, view, arg) {
   const s = knownSet();
-  s.has(id) ? s.delete(id) : s.add(id);
+  if (s.has(id)) s.delete(id);
+  else { s.add(id); setDue(id, SRS_DAYS[SRS_DAYS.length - 1]); }
   saveSet("known", s);
   _known = s;
   if (view) reRender(view, arg);
@@ -733,16 +755,19 @@ views.home = () => {
   const stats = getStats();
   const known = VOCAB.filter(w => statusOf(w.id, stats) === "known").length;
   const learning = VOCAB.filter(w => statusOf(w.id, stats) === "learning").length;
+  const due = dueCount(stats);
   $("#main").innerHTML = `
     <div class="stats">
       <div class="stat"><b>${VOCAB.length}</b><span>누적 단어</span></div>
       <div class="stat"><b>${learning}</b><span>학습중</span></div>
       <div class="stat" style="${known ? 'border-color:var(--accent)' : ''}"><b>${known}</b><span>아는 단어 (3연속 정답)</span></div>
       <div class="stat" style="${wrong ? 'border-color:var(--wrong)' : ''}"><b>${wrong}</b><span>오늘 틀린 단어</span></div>
+      ${due ? `<div class="stat" style="border-color:#e0a800"><b>${due}</b><span>복습 기한 (1·3·7·21일)</span></div>` : ""}
     </div>
     <div class="menu">
-      <button class="wide" style="border-color:var(--accent);background:var(--accent-soft)" onclick="go('cards','today')">📅 오늘의 학습 <small>웜업(학습중 최대 10개) + 새 단어 최대 7개</small></button>
+      <button class="wide" style="border-color:var(--accent);background:var(--accent-soft)" onclick="go('cards','today')">📅 오늘의 학습 <small>${due ? `복습 기한 ${due > 10 ? 10 : due}개 + ` : ""}웜업(학습중 최대 10개) + 새 단어 최대 7개</small></button>
       ${wrong ? `<button class="wide" style="border-color:var(--wrong)" onclick="go('cards','wrong')">🔁 오늘의 복습 <small>틀린 ${wrong}개 다시 보기</small></button>` : ""}
+      ${due ? `<button class="wide" style="border-color:#e0a800" onclick="go('cards','due')">⏳ 간격 반복 복습 <small>기한이 된 ${due}개 — 맞히면 다음 기한이 더 멀어집니다</small></button>` : ""}
       ${starred ? `<button class="wide" style="border-color:#e0a800" onclick="go('cards','starred')">⭐ 안 외워지는 단어 <small>체크한 ${starred}개만 반복</small></button>` : ""}
       ${menuOrder().map(id => MENU_DEFS[id] ? `<button onclick="${MENU_DEFS[id].action}">${MENU_DEFS[id].html}</button>` : "").join("")}
     </div>`;
@@ -793,7 +818,7 @@ function applyFilter(list) {
   return list.filter(w =>
     (!wordFilter.pos || posGroup(w) === wordFilter.pos) &&
     (!wordFilter.starOnly || s.has(w.id)) &&
-    (!wordFilter.skipKnown || statusOf(w.id, stats) !== "known"));
+    (!wordFilter.skipKnown || statusOf(w.id, stats) !== "known" || isDue(w.id, stats)));
 }
 function setWF(k, v, view, arg) {
   wordFilter[k] = v;
@@ -868,14 +893,17 @@ views.cards = (mode) => {
   cardsMode = mode;
   const wrongSet = getSet(todayKey());
   if (mode === "today") {
-    // 웜업(학습중 단어 최대 10) 먼저, 그다음 새 단어 최대 7개. 아는 단어는 제외.
+    // 복습 기한이 된 단어(최대 10) → 웜업(학습중 최대 10) → 새 단어 최대 7개
     const stats = getStats();
     const pool = applyFilter(VOCAB);
+    const due = shuffle(pool.filter(w => statusOf(w.id, stats) === "known" && isDue(w.id, stats))).slice(0, 10);
     const learning = shuffle(pool.filter(w => statusOf(w.id, stats) === "learning")).slice(0, 10);
     const fresh = shuffle(pool.filter(w => statusOf(w.id, stats) === "new")).slice(0, 7);
-    deck = [...learning, ...fresh];
+    deck = [...due, ...learning, ...fresh];
   } else {
+    const st = getStats();
     deck = mode === "wrong" ? VOCAB.filter(w => wrongSet.has(w.id))
+      : mode === "due" ? shuffle(VOCAB.filter(w => statusOf(w.id, st) === "known" && isDue(w.id, st)))
       : mode === "starred" ? shuffle(VOCAB.filter(w => getSet("starred").has(w.id)))
       : shuffle(applyFilter(VOCAB));
   }
