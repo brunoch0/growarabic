@@ -641,6 +641,64 @@ localStorage.removeItem("known"); localStorage.removeItem("wordstats"); localSto
   });
 }
 
+// ── 로마자 ع·ء 표기 (2026-11-29 통일)
+// 규칙은 tests/translit.js 에 있다. 새 항목을 아포스트로피 없이 넣으면 여기서 걸린다.
+{
+  const TR = require("./translit.js");
+  const MARKED = /[عءأؤإئآ]/;      // ع ء أ ؤ إ ئ آ
+  const pairs = [];
+  const add = (ar, roman, where) => { if (ar && roman) pairs.push({ ar, roman, where }); };
+
+  VOCAB.forEach(v => {
+    add(v.ar, v.roman, `VOCAB ${v.id} roman`);
+    add(v.fem, v.femRoman, `VOCAB ${v.id} femRoman`);
+    add(v.pl, v.plRoman, `VOCAB ${v.id} plRoman`);
+  });
+  EXAMPLES.forEach((e, i) => add(e.ar, e.roman, `EXAMPLES[${i}] ${e.sec || ""}`));
+  (typeof PHRASES !== "undefined" ? PHRASES : []).forEach((e, i) => add(e.ar, e.roman, `PHRASES[${i}]`));
+  (typeof PATTERNS !== "undefined" ? PATTERNS : []).forEach((e, i) => add(e.ar, e.roman, `PATTERNS[${i}]`));
+  (typeof HAL_ITEMS !== "undefined" ? HAL_ITEMS : []).forEach((e, i) => add(e.ar, e.roman, `HAL_ITEMS[${i}]`));
+  LESSONS.forEach(L => (L.sections || []).forEach(sec => (sec.rows || []).forEach((r, i) =>
+    add(r.ar, r.roman, `LESSONS ${sec.id} rows[${i}]`))));
+
+  t("로마자 검사 대상 1100쌍 이상", pairs.length > 1100, String(pairs.length));
+
+  // 1) ع·ء 가 든 항목, 그리고 아포스트로피가 든 항목은 아랍어와 글자 단위로 맞아야 한다.
+  //    ع·ء 가 없는 자리의 군더더기 아포스트로피는 짝지을 글자가 없어 여기서 걸린다.
+  const checkable = p => MARKED.test(p.ar) || p.roman.includes("'");
+  const unaligned = pairs.filter(p => checkable(p) && !TR.align(p.ar, p.roman).ok);
+  t("   ع·ء 항목 전부 아랍어와 정렬됨", unaligned.length === 0,
+    unaligned.slice(0, 5).map(p => `${p.where}: ${p.roman}`).join(" | "));
+
+  // 2) ع 는 모두 ' 를 달고, ء 는 낱말 머리만 빼고 ' 를 단다.
+  const wrong = pairs.map(p => ({ p, want: TR.normalize(p.ar, p.roman) }))
+                     .filter(x => x.want !== null && x.want !== x.p.roman);
+  t("   ع 는 언제나 ' / ء 는 낱말 머리만 생략", wrong.length === 0,
+    wrong.slice(0, 5).map(x => `${x.p.where}: ${x.p.roman} → ${x.want}`).join(" | "));
+
+  // 3) 같은 아랍어 철자가 두 가지 로마자로 갈리지 않는다.
+  //    연음 표기(fi l- / 'ala l- / l-bintu / muhammadini)는 문맥 규칙이므로 canon 으로 지운다.
+  //    그래서 끝 장모음 길이만 다른 짝(ana / anaa)은 이 검사가 잡지 못한다 — 문맥을 봐야
+  //    옳고 그름이 갈리므로 일부러 통과시킨다.
+  //    الله 는 관용구에서 격어미를 쓰지 않는 것이 정상이라 뺀다.
+  const SET_PHRASE = new Set(["اللهُ", "لِلّٰهِ"]);
+  const trim = w => w.replace(/^[\s"'(]+|[\s"')?!.,;:،؟]+$/g, "");
+  const byWord = new Map();
+  for (const p of pairs) {
+    const aw = p.ar.split(/\s+/).filter(Boolean), rw = p.roman.split(/\s+/).filter(Boolean);
+    if (aw.length !== rw.length) continue;                 // 파생 설명 행은 낱말 수가 다르다
+    for (let i = 0; i < aw.length; i++) {
+      const a = trim(aw[i]), r = trim(rw[i]);
+      if (!a || !r || SET_PHRASE.has(a)) continue;
+      if (!byWord.has(a)) byWord.set(a, new Map());
+      byWord.get(a).set(TR.canon(r), r);
+    }
+  }
+  const split = [...byWord].filter(([, g]) => g.size > 1);
+  t("   같은 아랍어 → 로마자 한 가지", split.length === 0,
+    split.slice(0, 5).map(([a, g]) => `${a}: ${[...g.values()].join(" vs ")}`).join(" | "));
+}
+
 console.log("PASS:"); ok.forEach(x => console.log("  \u2713 " + x));
 if (bad.length) { console.log("\nFAIL:"); bad.forEach(x => console.log("  \u2717 " + x)); process.exit(1); }
 console.log(`\n${ok.length}/${ok.length} \ud1b5\uacfc`);
